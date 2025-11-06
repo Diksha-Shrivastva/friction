@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Friction Lab VR Control Dashboard</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background to mimic VR environment */
+            color: #e6e6e6;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .dashboard-container {
+            width: 100%;
+            max-width: 1100px;
+            background-color: #161b22;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 15px 35px rgba(0, 255, 255, 0.2);
+            border: 1px solid #30363d;
+        }
+        .panel {
+            background-color: #21262d;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid #00aaff;
+        }
+        .ramp-button, .action-button {
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+            @apply shadow-lg font-semibold;
+        }
+        .ramp-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            @apply opacity-90;
+        }
+        .active-ramp {
+            @apply border-2 border-yellow-400 ring-2 ring-yellow-400 shadow-xl;
+        }
+        
+        /* Updated styles for a more realistic ramp look */
+        .simulation-ramp {
+            height: 100px; /* Increased height for a better slope */
+            border-radius: 5px;
+            position: relative;
+            margin-top: 10px;
+            overflow: hidden;
+            /* Create a right-angled triangle shape for the ramp */
+            clip-path: polygon(0 0, 100% 100%, 0 100%);
+        }
+
+        /* Material specific styles */
+        .ramp-wood {
+            background-color: #795548; /* Brown wood */
+            background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.1) 75%, transparent 75%, transparent);
+            background-size: 8px 8px;
+        }
+        .ramp-sand {
+            background-color: #d3a35d; /* Sandy orange */
+            background-image: radial-gradient(#a37c48 10%, transparent 10%), radial-gradient(#a37c48 10%, transparent 10%);
+            background-size: 15px 15px;
+            background-position: 0 0, 7.5px 7.5px;
+        }
+        .ramp-ice {
+            background-color: #81d4fa; /* Light blue ice */
+            background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.5) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.8) inset;
+        }
+        .ramp-oiled {
+            background-color: #a8a832; /* Oily, slick wood */
+            background-image: linear-gradient(135deg, rgba(0, 0, 0, 0.2) 25%, transparent 25%, transparent 50%, rgba(0, 0, 0, 0.2) 50%, rgba(0, 0, 0, 0.2) 75%, transparent 75%, transparent);
+            background-size: 8px 8px;
+            border: 3px solid #1c1c1c;
+            box-shadow: 0 0 15px rgba(255, 255, 0, 0.5) inset; /* Shiny/slick effect */
+        }
+
+        .cube-indicator {
+            width: 20px;
+            height: 20px;
+            background-color: #ffcc00;
+            border-radius: 4px;
+            position: absolute;
+            left: 0;
+            top: 0; /* Start at the top edge */
+            transition: transform 0.01s linear;
+        }
+        .data-display {
+            @apply text-3xl font-bold tracking-wider;
+        }
+        /* Custom Keyframe for the teacher script reveal */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        #narration-log p {
+            animation: fadeIn 0.5s ease-out both;
+        }
+        .narration-box {
+            min-height: 100px;
+            border: 1px solid #00aaff;
+            background-color: #1e3a50;
+            @apply p-4 rounded-lg text-sm text-cyan-200 overflow-y-auto;
+        }
+        .loading-dot {
+            height: 8px;
+            width: 8px;
+            background-color: #fff;
+            border-radius: 50%;
+            display: inline-block;
+            margin: 0 2px;
+            animation: dot-pulse 1s infinite;
+        }
+        .loading-dot:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+        .loading-dot:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+        @keyframes dot-pulse {
+            0%, 80%, 100% {
+                transform: scale(0);
+                opacity: 0.5;
+            }
+            40% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard-container">
+    <h1 class="text-4xl font-extrabold text-center mb-8 text-cyan-400">
+        Friction Lab VR: Simulation Dashboard
+    </h1>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- 2. RAMP SELECTION AND CONTROLS -->
+        <div class="lg:col-span-2 panel">
+            <h2 class="text-xl font-bold mb-4 text-white">Controller Interaction Panel</h2>
+            <div class="space-y-4">
+                
+                <!-- Surface Selection -->
+                <div>
+                    <h3 class="text-lg font-semibold mb-2 text-gray-300">Change Ramp Surface:</h3>
+                    <div id="ramp-buttons" class="flex flex-wrap gap-4">
+                        <button id="btn-wood" data-surface="WOOD" class="ramp-button active-ramp bg-green-600 hover:bg-green-700 text-white p-3 rounded-lg flex-1 min-w-[100px]">
+                            🌳 Wood
+                        </button>
+                        <button id="btn-sand" data-surface="SAND" class="ramp-button bg-orange-600 hover:bg-orange-700 text-white p-3 rounded-lg flex-1 min-w-[100px]">
+                            🏖️ Sand
+                        </button>
+                        <button id="btn-ice" data-surface="ICE" class="ramp-button bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-lg flex-1 min-w-[100px]">
+                            🧊 Ice
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div>
+                    <h3 class="text-lg font-semibold mb-2 text-gray-300">Cube and Environment Control:</h3>
+                    <div class="flex flex-wrap gap-4">
+                        <button id="btn-oil" class="action-button bg-yellow-600 hover:bg-yellow-700 text-gray-900 p-3 rounded-lg flex-1 min-w-[120px]" disabled>
+                            💧 Apply Oil (Wood Only)
+                        </button>
+                        <button id="btn-release" class="action-button bg-red-600 hover:bg-red-700 text-white p-3 rounded-lg flex-1 min-w-[120px]">
+                            ▶️ Release Cube
+                        </button>
+                    </div>
+                    <p class="text-sm text-gray-400 mt-2">
+                        **Active Surface:** <span id="current-ramp-display" class="font-bold text-yellow-400">Wood (μk=0.40)</span>
+                    </p>
+                </div>
+                
+            </div>
+        </div>
+
+        <!-- 3. DATA & VISUALIZATION -->
+        <div class="lg:col-span-1 panel">
+            <h2 class="text-xl font-bold mb-4 text-white">Simulation Data</h2>
+
+            <!-- Timer and Distance Readouts -->
+            <div class="space-y-4">
+                <div class="bg-gray-700 p-4 rounded-lg flex justify-between items-center border-l-4 border-lime-400">
+                    <span class="text-gray-300">Time Taken:</span>
+                    <span id="display-timer" class="data-display text-lime-400">0.00 s</span>
+                </div>
+                <div class="bg-gray-700 p-4 rounded-lg flex justify-between items-center border-l-4 border-pink-400">
+                    <span class="text-gray-300">Distance Traveled:</span>
+                    <span id="display-distance" class="data-display text-pink-400">0.00 m</span>
+                </div>
+            </div>
+
+            <!-- Simplified Ramp Visualization -->
+            <div class="mt-8">
+                <h3 class="text-lg font-semibold mb-2 text-gray-300">Ramp Visualization (10m)</h3>
+                <div class="simulation-ramp" id="ramp-visualization">
+                    <div class="cube-indicator" id="cube-visual"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- JAVASCRIPT SIMULATION LOGIC ---
+
+    // 1. CONSTANTS AND STATE
+    const CUBE_MASS = 1.0;
+    const RAMP_LENGTH = 10.0; // meters
+    const RAMP_ANGLE_RAD = Math.PI / 6; // 30 degrees (30/180 * PI)
+    const GRAVITY = 9.81; // m/s^2
+    const TIME_STEP = 0.01; // seconds
+    const API_KEY = ""; // Key for the Gemini API
+    const TTS_MODEL = "gemini-2.5-flash-preview-tts";
+    const TTS_VOICE = "Kore"; // A firm, clear voice for narration
+    const SAMPLE_RATE = 24000; // Sample rate for the PCM audio data returned by the API
+
+    const FRICTION_COEFFICIENTS = {
+        "WOOD": 0.4,
+        "SAND": 0.7,
+        "ICE": 0.1,
+        "OILED_WOOD": 0.05
+    };
+
+    let currentSurface = "WOOD";
+    let isOiled = false;
+    let isCubePlaced = true; // Assume the cube is placed initially
+    
+    // 2. DOM ELEMENTS
+    const currentRampDisplay = document.getElementById('current-ramp-display');
+    const oilButton = document.getElementById('btn-oil');
+    const releaseButton = document.getElementById('btn-release');
+    const rampButtons = document.querySelectorAll('.ramp-button');
+    const displayTimer = document.getElementById('display-timer');
+    const displayDistance = document.getElementById('display-distance');
+    const cubeVisual = document.getElementById('cube-visual');
+    const narrationLog = document.getElementById('narration-log');
+    const rampVisualization = document.getElementById('ramp-visualization'); 
+
+    // 3. TTS HELPER FUNCTIONS
+
+    /** Converts base64 string to ArrayBuffer. */
+    function base64ToArrayBuffer(base64) {
+        const binaryString = atob(base64);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes.buffer;
+    }
+
+    /** Converts PCM data (Int16Array) to a WAV Blob. */
+    function pcmToWav(pcm16, sampleRate) {
+        const numChannels = 1;
+        const bitsPerSample = 16;
+        const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+        const blockAlign = numChannels * (bitsPerSample / 8);
+        
+        const buffer = new ArrayBuffer(44 + pcm16.length * 2);
+        const view = new DataView(buffer);
+        let offset = 0;
+
+        // Write RIFF header
+        view.setUint32(offset, 0x52494646, false); offset += 4; // "RIFF"
+        view.setUint32(offset, 36 + pcm16.length * 2, true); offset += 4; // ChunkSize
+        view.setUint32(offset, 0x57415645, false); offset += 4; // "WAVE"
+
+        // Write fmt sub-chunk
+        view.setUint32(offset, 0x666d7420, false); offset += 4; // "fmt "
+        view.setUint32(offset, 16, true); offset += 4; // Subchunk1Size (16 for PCM)
+        view.setUint16(offset, 1, true); offset += 2; // AudioFormat (1 for PCM)
+        view.setUint16(offset, numChannels, true); offset += 2; // NumChannels
+        view.setUint32(offset, sampleRate, true); offset += 4; // SampleRate
+        view.setUint32(offset, byteRate, true); offset += 4; // ByteRate
+        view.setUint16(offset, blockAlign, true); offset += 2; // BlockAlign
+        view.setUint16(offset, bitsPerSample, true); offset += 2; // BitsPerSample
+
+        // Write data sub-chunk
+        view.setUint32(offset, 0x64617461, false); offset += 4; // "data"
+        view.setUint32(offset, pcm16.length * 2, true); offset += 4; // Subchunk2Size
+
+        // Write PCM data
+        for (let i = 0; i < pcm16.length; i++) {
+            view.setInt16(offset, pcm16[i], true);
+            offset += 2;
+        }
+
+        return new Blob([view], { type: 'audio/wav' });
+    }
+
+    /** Fetches the TTS audio data with exponential backoff. */
+    async function ttsFetchWithRetry(text, voiceName, maxRetries = 5) {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent?key=${API_KEY}`;
+        
+        const payload = {
+            contents: [{ parts: [{ text: text }] }],
+            generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                    voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: voiceName }
+                    }
+                }
+            },
+        };
+
+        for (let attempt = 0; attempt < maxRetries; attempt++) {
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API returned status ${response.status}`);
+                }
+
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                
+                if (audioData) {
+                    // Convert base64 PCM to playable WAV blob
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    const pcm16 = new Int16Array(pcmData);
+                    return pcmToWav(pcm16, SAMPLE_RATE);
+                } else {
+                    throw new Error("TTS response missing audio data.");
+                }
+            } catch (error) {
+                if (attempt === maxRetries - 1) {
+                    console.error("Failed to fetch TTS audio after multiple retries:", error);
+                    return null;
+                }
+                const delay = Math.pow(2, attempt) * 1000;
+                await new Promise(resolve => setTimeout(resolve, delay));
+            }
+        }
+    }
+
+
+    // 4. CORE FUNCTIONS
+
+    /** Logs messages to the narration panel and plays audio if it's a teacher script. */
+    async function playNarration(message, isSystem = false) {
+        if (narrationLog) {
+            const p = document.createElement('p');
+            p.className = `my-1 ${isSystem ? 'text-gray-400' : 'font-semibold'}`;
+            p.textContent = (isSystem ? '[SYSTEM] ' : '[TEACHER] ') + message;
+            narrationLog.appendChild(p);
+            narrationLog.scrollTop = narrationLog.scrollHeight;
+        }
+
+        if (!isSystem) {
+            try {
+                const audioBlob = await ttsFetchWithRetry(message, TTS_VOICE);
+                if (audioBlob) {
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    const audio = new Audio(audioUrl);
+                    audio.play();
+                } else {
+                    playNarration("Failed to play audio narration.", true);
+                }
+            } catch (e) {
+                console.error("Error playing audio:", e);
+                playNarration("Error generating audio. See console for details.", true);
+            }
+        }
+    }
+
+    /** Updates the cube's position visually using CSS transform. */
+    function updateCubeVisual(distance) {
+        const rampElement = document.getElementById('ramp-visualization');
+        const percentage = distance / RAMP_LENGTH;
+        
+        // Calculate X and Y to move along the diagonal of the clipped ramp
+        const newX = percentage * (rampElement.clientWidth - cubeVisual.clientWidth);
+        const newY = percentage * (rampElement.clientHeight - cubeVisual.clientHeight);
+
+        cubeVisual.style.transform = `translate(${newX}px, ${newY}px)`;
+    }
+
+    /** Updates the visual class of the ramp based on the current surface. */
+    function updateRampVisualClass(surface) {
+        const classes = ['ramp-wood', 'ramp-sand', 'ramp-ice', 'ramp-oiled'];
+        rampVisualization.classList.remove(...classes); // Remove all previous classes
+        rampVisualization.classList.add(`ramp-${surface.toLowerCase()}`);
+    }
+
+    /** Runs the full physics simulation. */
+    function runSimulation(frictionCoefficient) {
+        let distance = 0.0;
+        let velocity = 0.0;
+        let timeElapsed = 0.0;
+
+        const F_gravity_parallel = CUBE_MASS * GRAVITY * Math.sin(RAMP_ANGLE_RAD);
+        const N = CUBE_MASS * GRAVITY * Math.cos(RAMP_ANGLE_RAD);
+        
+        // Function to run the simulation step-by-step
+        const simulationLoop = () => {
+            const F_friction = frictionCoefficient * N;
+            const F_net = F_gravity_parallel - F_friction;
+            const acceleration = F_net / CUBE_MASS;
+
+            // Stop condition: cube stops or reaches the end
+            if ((F_net <= 0 && velocity <= 0.01) || distance >= RAMP_LENGTH) {
+                // Final update
+                distance = Math.min(distance, RAMP_LENGTH);
+                displayTimer.textContent = `${timeElapsed.toFixed(2)} s`;
+                displayDistance.textContent = `${distance.toFixed(2)} m`;
+                
+                // End messages
+                if (distance < RAMP_LENGTH) {
+                    playNarration(`The cube stopped due to high friction after traveling ${distance.toFixed(2)}m.`, true);
+                } else {
+                    playNarration(`Experiment complete! The cube slid down the entire ramp in ${timeElapsed.toFixed(2)} seconds.`, true);
+                }
+                
+                releaseButton.disabled = false;
+                cubeVisual.style.transition = 'none'; // Reset transition for instant snap back
+                
+                // Simulate "grabbing" cube back to start
+                setTimeout(() => {
+                    updateCubeVisual(0);
+                    isCubePlaced = true;
+                    playNarration("Grab Cube → Place on Ramp (Ready for next run)", true);
+                }, 1000); 
+
+                return; // End loop
+            }
+
+            // Update physics
+            velocity += acceleration * TIME_STEP;
+            distance += velocity * TIME_STEP;
+            timeElapsed += TIME_STEP;
+            
+            // UI updates
+            displayTimer.textContent = `${timeElapsed.toFixed(2)} s`;
+            displayDistance.textContent = `${distance.toFixed(2)} m`;
+            updateCubeVisual(distance);
+
+            // Continue loop
+            requestAnimationFrame(simulationLoop);
+        };
+        
+        // Start the simulation loop
+        simulationLoop();
+    }
+
+    // 5. EVENT HANDLERS
+
+    function handleRampSelection(event) {
+        const newSurface = event.target.dataset.surface;
+        
+        if (currentSurface === newSurface && !isOiled) return; // No change
+
+        // Reset UI highlights
+        rampButtons.forEach(btn => btn.classList.remove('active-ramp'));
+        event.target.classList.add('active-ramp');
+
+        currentSurface = newSurface;
+        isOiled = false;
+        
+        // Update oil button state
+        oilButton.disabled = (newSurface !== "WOOD");
+        
+        // Update display and log
+        currentRampDisplay.textContent = `${newSurface.charAt(0) + newSurface.slice(1).toLowerCase()} (μk=${FRICTION_COEFFICIENTS[newSurface].toFixed(2)})`;
+        playNarration(`You used your controller to select the **${newSurface} Ramp**.`, true);
+        
+        // Update visual class
+        updateRampVisualClass(newSurface);
+    }
+
+    function handleApplyOil() {
+        if (currentSurface === "WOOD" && !isOiled) {
+            isOiled = true;
+            // Update display to Oiled Wood
+            currentRampDisplay.textContent = `Oiled Wood (μk=${FRICTION_COEFFICIENTS["OILED_WOOD"].toFixed(2)})`;
+            playNarration("You pressed the Oil Button! The Wood surface is now slick and the friction has been significantly reduced.", true);
+            oilButton.disabled = true; // Cannot re-oil
+            
+            // Update visual class
+            updateRampVisualClass('OILED');
+        }
+    }
+
+    function handleReleaseCube() {
+        if (!isCubePlaced) {
+            playNarration("Please place the cube at the top of the ramp first (Simulated by waiting for the last run to end).", true);
+            return;
+        }
+
+        releaseButton.disabled = true;
+        isCubePlaced = false;
+        
+        let frictionKey = currentSurface;
+        if (isOiled) {
+            frictionKey = "OILED_WOOD";
+        }
+
+        const frictionValue = FRICTION_COEFFICIENTS[frictionKey];
+        
+        playNarration(`You pressed **RELEASE** using your controller. Cube released on ${frictionKey.replace('_', ' ')} (μk=${frictionValue.toFixed(2)}).`, true);
+        
+        // Run the simulation
+        runSimulation(frictionValue);
+    }
+
+    // 6. INITIALIZATION
+    async function initializeLab() {
+        // Initial setup
+        oilButton.disabled = false; 
+        updateCubeVisual(0); // Place cube at start
+        updateRampVisualClass(currentSurface); // Set initial visual
+        
+        // Attach listeners
+        rampButtons.forEach(button => button.addEventListener('click', handleRampSelection));
+        oilButton.addEventListener('click', handleApplyOil);
+        releaseButton.addEventListener('click', handleReleaseCube);
+
+        // Remove loading state
+        if (narrationLog) {
+            narrationLog.innerHTML = '';
+        }
+        
+        // Play initial teacher voice script using TTS
+        const script = [
+            "In this VR lab, objects roll differently on surfaces.",
+            "Wood provides medium friction, sand gives highest friction, ice gives least.",
+            "Friction opposes motion. Lower friction means faster movement."
+        ];
+
+        // Sequentially play and log the narration
+        for (let i = 0; i < script.length; i++) {
+            await playNarration(script[i], false);
+            // Add a slight pause between lines (to allow audio to finish/for pacing)
+            await new Promise(resolve => setTimeout(resolve, 200)); 
+        }
+
+        // Final system instruction
+        playNarration("Grab Cube → Place on Ramp (Simulated: Cube is now at start). Select a surface and press **RELEASE** to begin!", true);
+    }
+
+    // Start the application
+    initializeLab();
+</script>
+
+</body>
+</html>
